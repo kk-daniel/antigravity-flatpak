@@ -3,10 +3,10 @@ app-id: com.google.Antigravity
 # sandbox, so use the SDK as the runtime rather than limiting the app to the
 # Platform surface.
 runtime: org.freedesktop.Sdk
-runtime-version: "25.08"
+runtime-version: "26.08"
 sdk: org.freedesktop.Sdk
 base: org.electronjs.Electron2.BaseApp
-base-version: "25.08"
+base-version: "26.08"
 command: antigravity
 tags: [proprietary]
 separate-locales: false

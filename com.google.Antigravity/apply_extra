@@ -50,8 +50,7 @@ elf_machine() {
 
 for file in \
   "$payload/antigravity" \
-  "$payload/resources/bin/language_server" \
-  "$payload/resources/bin/webm_encoder"
+  "$payload/resources/bin/language_server"
 do
   if [ ! -f "$file" ] || ! is_elf "$file"; then
     echo "Required Linux ELF is missing from $deb: ${file#"$payload/"}" >&2

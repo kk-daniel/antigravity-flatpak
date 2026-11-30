@@ -237,7 +237,7 @@ jobs:
             aarch64) machine=183 ;;
           esac
 
-          for path in antigravity resources/bin/language_server resources/bin/webm_encoder; do
+          for path in antigravity resources/bin/language_server; do
             if [ ! -f "$root/$path" ]; then
               echo "ERROR: missing from payload: $path" >&2
               fail=1

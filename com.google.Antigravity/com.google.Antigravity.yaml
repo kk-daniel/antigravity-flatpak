@@ -14,13 +14,13 @@ add-extensions:
   com.visualstudio.code.tool:
     directory: tools
     subdirectories: true
-    version: '25.08'
+    version: '26.08'
     add-ld-path: lib
     no-autodownload: true
     autodelete: false
   org.freedesktop.Sdk.Extension.node24:
     directory: lib/sdk/node24
-    version: '25.08'
+    version: '26.08'
     add-ld-path: lib
     no-autodownload: false
     autodelete: false

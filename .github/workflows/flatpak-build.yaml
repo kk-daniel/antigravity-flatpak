@@ -173,6 +173,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # A mismatch does not fail the build: the extension is just never mounted.
+      - name: Extension versions match the runtime
+        run: ./${APP_ID}/check-extension-versions.py
       - name: Setup GPG
         env:
           GPG_KEY_GREP: ${{ vars.GPG_KEY_GREP }}

@@ -121,19 +121,19 @@ after switching.
 
 ## Adding tools
 
-VS Code tool extensions such as `podman`, `fish` and `git-lfs` are detected
-automatically under `/app/tools` — note the `//25.08` branch, which has to
-match:
+VS Code tool extensions such as `podman` are detected automatically under
+`/app/tools` — note the branch, which has to match the manifest (`fish` and
+`git-lfs` are not published for it yet):
 
 ```sh
-flatpak install flathub com.visualstudio.code.tool.podman//25.08
+flatpak install flathub com.visualstudio.code.tool.podman//26.08
 ```
 
 SDK extensions are opt-in through `FLATPAK_ENABLE_SDK_EXT`, as a
 comma-separated list of short names or `*` for everything installed:
 
 ```sh
-flatpak install flathub org.freedesktop.Sdk.Extension.golang//25.08
+flatpak install flathub org.freedesktop.Sdk.Extension.golang//26.08
 flatpak run --env=FLATPAK_ENABLE_SDK_EXT=golang com.google.Antigravity
 ```
 

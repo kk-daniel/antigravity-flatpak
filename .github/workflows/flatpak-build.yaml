@@ -73,7 +73,7 @@ jobs:
             echo "author_email=$(git log -1 --pretty=%ae)"
           } >> "$GITHUB_OUTPUT"
       - name: Commit changes
-        uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c # v7.2.1
+        uses: stefanzweifel/git-auto-commit-action@ba8f12b1ba51822476f48735ae8e6308bd9f8be6 # v7.3.1
         with:
           commit_author: ${{ steps.last-commit.outputs.author }}
           commit_user_name: ${{ steps.last-commit.outputs.author_name }}

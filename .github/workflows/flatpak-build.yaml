@@ -196,6 +196,17 @@ jobs:
         env:
           BRANCH: ${{ (github.ref_type == 'tag' && 'main') || github.head_ref || github.ref_name }}
         run: echo "branch=${BRANCH//\//-}" >> "$GITHUB_OUTPUT"
+      # --install-deps-from=flathub updates the runtimes the image preinstalled.
+      # On AWS-hosted runners that fails with EXDEV ("Invalid cross-device
+      # link"): the old deployment sits in a lower overlayfs layer, and the
+      # linux-aws kernel has no redirect_dir to rename it. Masked, they are not
+      # updated, so the build uses the image's SDK, not Flathub's newest.
+      - name: Mask the SDK
+        run: |
+          flatpak mask --system \
+            org.freedesktop.Sdk org.freedesktop.Sdk.Locale \
+            org.freedesktop.Platform org.freedesktop.Platform.GL.default \
+            org.freedesktop.Platform.codecs-extra
       - name: Build Flatpak
         id: build-flatpak
         uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8

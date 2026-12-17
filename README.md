@@ -171,6 +171,15 @@ dependencies inside the sandbox. A `publish` job merges both architectures into
 one signed OSTree repository for GitHub Pages, and release bundles are attached
 per architecture.
 
+The build runs in the `flatpak-github-actions:freedesktop-26.08` container and
+uses the freedesktop SDK and Platform that image ships, not Flathub's newest:
+the job masks them before `flatpak-builder`. Updating them fails on
+AWS-hosted runners with "Invalid cross-device link", because Ubuntu's
+`linux-aws` kernel has overlayfs `redirect_dir` disabled, and the old
+deployment lives in a lower layer of the image. A newer SDK reaches CI only
+when the image is rebuilt. Installed apps are unaffected: they use whichever
+`org.freedesktop.Sdk//26.08` the user has from Flathub.
+
 It expects:
 
 - variables `GPG_KEY_ID`, `GPG_KEY_GREP`, and `APP_CLIENT_ID`

@@ -83,14 +83,14 @@ modules:
       - type: extra-data
         filename: antigravity-x64.deb
         only-arches: [x86_64]
-        url: https://storage.googleapis.com/antigravity-public/antigravity-hub/2.41.3-4519145484713984/linux-x64/Antigravity.deb
+        url: https://storage.googleapis.com/antigravity-public/antigravity-hub/2.42.0-4519145484713984/linux-x64/Antigravity.deb
         sha256: c888bfe3f0a73d6ed1c48607bd6bd78ba97fe46787bf3d01e041503b15ccb239
         size: 197344188
       # https://antigravity-hub-auto-updater-974169037036.us-central1.run.app/manifest/latest-arm64-linux-arm64.yml
       - type: extra-data
         filename: antigravity-arm64.deb
         only-arches: [aarch64]
-        url: https://storage.googleapis.com/antigravity-public/antigravity-hub/2.41.3-4519145484713984/linux-arm/Antigravity.deb
+        url: https://storage.googleapis.com/antigravity-public/antigravity-hub/2.42.0-4519145484713984/linux-arm/Antigravity.deb
         sha256: 3fc6830efaff248d5a1085eddefb171681863655f4592e9cb53c071c6477909c
         size: 182149024
       - type: file

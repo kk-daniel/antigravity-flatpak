@@ -132,4 +132,11 @@ log "PATH=$PATH"
 export CHROME_DESKTOP=com.google.Antigravity.desktop
 export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-wayland}"
 
-exec /app/bin/zypak-wrapper.sh /app/extra/antigravity/antigravity "${electron_args[@]}" "$@"
+# The payload is the unpacked AppImage, so its bundled electron-updater is the
+# AppImage updater, and that one only acts when $APPIMAGE names the file to
+# replace. flatpak run passes the caller's environment through, so a launch
+# from a terminal that is itself an AppImage would otherwise hand it one.
+# Updates come through Flatpak.
+unset APPIMAGE APPDIR
+
+exec /app/bin/zypak-wrapper.sh /app/extra/antigravity/antigravity-app "${electron_args[@]}" "$@"

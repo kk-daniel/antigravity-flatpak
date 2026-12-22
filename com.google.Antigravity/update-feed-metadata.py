@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""Refresh the Antigravity .deb pins in the Flatpak manifest.
+"""Refresh the Antigravity AppImage pins in the Flatpak manifest.
 
-Google publishes the Linux packages without a signature or a signed repository.
-What exists is the app's own electron-updater feed -- the URL its
+Google publishes the Linux builds without a signature that can be checked
+here. What exists is the app's own electron-updater feed -- the URL its
 resources/app-update.yml names -- which lists, per architecture, the current
-version's .deb with its sha512 and size. That feed, fetched over TLS from
+version's AppImage with its sha512 and size. That feed, fetched over TLS from
 Google's Cloud Run endpoint, is the trust anchor here: the same one the app
 itself relies on to update.
 
-The feed carries sha512; Flatpak's extra-data wants sha256. So each .deb is
+Up to 2.41 the feed listed a .deb as well, and that was what the manifest
+pinned. Since 2.42.0 the AppImage is the only package it vouches for: the .deb
+is still published beside it, but with no hash anywhere, and the apt
+repository it now configures is empty.
+
+The feed carries sha512; Flatpak's extra-data wants sha256. So each AppImage is
 downloaded, required to match the feed's sha512 and size exactly, and only
 then hashed for the manifest. Flatpak checks the sha256 and size again on every
 install.
@@ -62,13 +67,17 @@ MODULE = "antigravity"
 # reads for that architecture (electron-updater channel latest-<arch> plus its
 # Linux suffix).
 ARCHES = {
-    "x64": {"flatpak": "x86_64", "filename": "antigravity-x64.deb", "feed": "latest-x64-linux.yml"},
-    "arm": {"flatpak": "aarch64", "filename": "antigravity-arm64.deb", "feed": "latest-arm64-linux-arm64.yml"},
+    "x64": {"flatpak": "x86_64", "filename": "antigravity-x64.AppImage", "feed": "latest-x64-linux.yml"},
+    "arm": {"flatpak": "aarch64", "filename": "antigravity-arm64.AppImage", "feed": "latest-arm64-linux-arm64.yml"},
 }
 
+# The file name every release path ends with, and what the messages call it.
+PACKAGE = "Antigravity.AppImage"
 RELEASE_URL = re.compile(
     r"https://storage\.googleapis\.com/antigravity-public/antigravity-hub/"
-    r"(?P<version>[0-9]+(?:\.[0-9]+)*)-(?P<build>[0-9]+)/linux-(?P<arch>x64|arm)/Antigravity\.deb\Z"
+    r"(?P<version>[0-9]+(?:\.[0-9]+)*)-(?P<build>[0-9]+)/linux-(?P<arch>x64|arm)/"
+    + re.escape(PACKAGE)
+    + r"\Z"
 )
 SHA512_B64 = re.compile(r"[A-Za-z0-9+/]{86}==\Z")
 
@@ -88,7 +97,7 @@ def manifest_sources(node) -> dict:
     """Map release-path arch -> the manifest's extra-data source for it.
 
     The module is found by name and only its own sources are read. Within it,
-    an extra-data source that is not one of the two .debs would be fetched by
+    an extra-data source that is not one of the two AppImages would be fetched by
     the build and pinned by nothing here, so it is refused rather than ignored.
     """
     modules = field(node, "modules")
@@ -119,7 +128,7 @@ def manifest_sources(node) -> dict:
         if match is None:
             die(
                 f"the {MODULE} module fetches {url_node.value}, which is not an "
-                "Antigravity release .deb this script knows how to pin"
+                "Antigravity release AppImage this script knows how to pin"
             )
 
         arch = match.group("arch")
@@ -131,7 +140,7 @@ def manifest_sources(node) -> dict:
         listed = [getattr(n, "value", n) for n in only.value] if only is not None else None
         if listed != [spec["flatpak"]]:
             die(
-                f"the {arch} .deb has only-arches {listed or 'missing'}, expected "
+                f"the {arch} AppImage has only-arches {listed or 'missing'}, expected "
                 f"[{spec['flatpak']}]. A swapped pair builds one architecture's "
                 "flatpak around the other's binary."
             )
@@ -139,7 +148,7 @@ def manifest_sources(node) -> dict:
         filename = field(source, "filename")
         if filename is None or filename.value != spec["filename"]:
             die(
-                f"the {arch} .deb has filename "
+                f"the {arch} AppImage has filename "
                 f"{filename.value if filename is not None else 'missing'}, expected "
                 f"{spec['filename']}. apply_extra looks the payload up by that name."
             )
@@ -162,7 +171,14 @@ def manifest_sources(node) -> dict:
 
 
 def fetch_feed(arch: str) -> dict:
-    """The .deb entry of one architecture's update feed."""
+    """One architecture's update feed: where it is, its version and its files.
+
+    The AppImage entry is read separately, by feed_package: a feed that has
+    moved on to a release the manifest does not pin yet is not asked what that
+    release ships, so --check keeps passing for a pin that is merely behind
+    even when the newer release no longer lists the package pinned here. That
+    is how the .deb went, in 2.42.0.
+    """
     url = FEED + ARCHES[arch]["feed"]
     request = urllib.request.Request(url, headers={"User-Agent": "antigravity-flatpak-updater"})
     try:
@@ -180,40 +196,54 @@ def fetch_feed(arch: str) -> dict:
     if not isinstance(document, dict) or not isinstance(document.get("files"), list):
         die(f"{url} is not an electron-updater feed")
     version = str(document.get("version", ""))
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", version):
+        die(f"{url} has version {document.get('version')!r}")
+    return {"feed": url, "version": version, "files": document["files"]}
 
-    debs = [
+
+def feed_package(arch: str, feed: dict) -> dict:
+    """The AppImage entry of one architecture's update feed."""
+    url, version = feed["feed"], feed["version"]
+
+    packages = [
         f
-        for f in document["files"]
-        if isinstance(f, dict) and str(f.get("url", "")).endswith("/Antigravity.deb")
+        for f in feed["files"]
+        if isinstance(f, dict) and str(f.get("url", "")).endswith("/" + PACKAGE)
     ]
-    if len(debs) != 1:
-        die(f"{url} lists {len(debs)} .deb files, expected 1")
-    entry = debs[0]
+    if len(packages) != 1:
+        listed = ", ".join(
+            str(f.get("url", "")).rsplit("/", 1)[-1] for f in feed["files"] if isinstance(f, dict)
+        )
+        die(
+            f"{url} lists {len(packages)} files named {PACKAGE} for {version}, "
+            f"expected 1 (it lists: {listed or 'nothing'})"
+        )
+    entry = packages[0]
 
     match = RELEASE_URL.fullmatch(str(entry.get("url")))
     if match is None:
-        die(f"{url} serves the .deb from {entry.get('url')}, not a release path this script knows")
+        die(f"{url} serves the AppImage from {entry.get('url')}, not a release path this script knows")
     if match.group("arch") != arch:
-        die(f"{url} lists the {match.group('arch')} .deb, expected {arch}")
+        die(f"{url} lists the {match.group('arch')} AppImage, expected {arch}")
     if match.group("version") != version:
         die(f"{url} says version {version} but lists {entry['url']}")
     if not SHA512_B64.fullmatch(str(entry.get("sha512"))):
-        die(f"{url} has a malformed sha512 for the .deb: {entry.get('sha512')!r}")
+        die(f"{url} has a malformed sha512 for the AppImage: {entry.get('sha512')!r}")
     size = entry.get("size")
     if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
-        die(f"{url} has size {size!r} for the .deb")
+        die(f"{url} has size {size!r} for the AppImage")
 
     return {"version": version, "url": entry["url"], "sha512": entry["sha512"], "size": size}
 
 
 def download_and_hash(url: str, work: Path, sha512_b64: str, size: int) -> str:
-    """Download the .deb, require the feed's sha512 and size, return its sha256.
+    """Download the AppImage, require the feed's sha512 and size, return its sha256.
 
     curl rather than urllib: a connection that dies mid-body is a failed
     transfer here, where urllib's bounded reads can return the short prefix
     without raising.
     """
-    target = work / "package.deb"
+    target = work / PACKAGE
     result = subprocess.run(
         [
             "curl", "-fL", "--proto", "=https", "--proto-redir", "=https",
@@ -349,11 +379,11 @@ def main() -> None:
             print(f"The feed is at {feed_version}, the manifest pins {version}; Renovate will propose the bump.")
             return
         for arch in ARCHES:
-            pinned = sources[arch]
-            if pinned["url"].value != feeds[arch]["url"]:
-                die(f"the {arch} url is {pinned['url'].value}, the feed publishes {feeds[arch]['url']}")
-            if str(pinned["size"].value) != str(feeds[arch]["size"]):
-                die(f"the {arch} size is {pinned['size'].value}, the feed publishes {feeds[arch]['size']}")
+            pinned, package = sources[arch], feed_package(arch, feeds[arch])
+            if pinned["url"].value != package["url"]:
+                die(f"the {arch} url is {pinned['url'].value}, the feed publishes {package['url']}")
+            if str(pinned["size"].value) != str(package["size"]):
+                die(f"the {arch} size is {pinned['size'].value}, the feed publishes {package['size']}")
         print(f"Antigravity {version} pins match the update feed")
         return
 
@@ -367,10 +397,10 @@ def main() -> None:
     resolved = {}
     with tempfile.TemporaryDirectory() as tmp:
         for arch in ARCHES:
-            feed = feeds[arch]
+            feed = feed_package(arch, feeds[arch])
             # Flushed: print() block-buffers to a pipe, which is how Actions
             # captures a step, so a stalled download would log nothing at all.
-            print(f"Downloading and verifying the {arch} .deb...", flush=True)
+            print(f"Downloading and verifying the {arch} AppImage...", flush=True)
             sha256 = download_and_hash(feed["url"], Path(tmp), feed["sha512"], feed["size"])
             resolved[arch] = {"url": feed["url"], "sha256": sha256, "size": str(feed["size"])}
 

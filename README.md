@@ -5,10 +5,10 @@ app — the agentic desktop application ("Antigravity 2", the
 [Antigravity App](https://antigravity.google/product/antigravity-2)), not the
 standalone Antigravity IDE.
 
-The Flatpak uses Google's official Linux `.deb` builds for **x86_64 and
+The Flatpak uses Google's official Linux AppImage builds for **x86_64 and
 aarch64**. The app is Electron, so the package follows the Claude and ChatGPT
 Flatpaks: the freedesktop SDK as runtime, the Electron BaseApp with Zypak for
-Chromium's sandbox, and the `.deb` as `extra-data`.
+Chromium's sandbox, and the AppImage as `extra-data`.
 
 ## Building and installing
 
@@ -45,31 +45,35 @@ flatpak run com.google.Antigravity
 
 The source repository and the published Flatpak remote contain no Google
 application code. Installing from either, Flatpak downloads the architecture's
-`.deb` straight from Google, verifies its pinned SHA-256 and size, and runs
+AppImage straight from Google, verifies its pinned SHA-256 and size, and runs
 `apply_extra` locally.
 
 The `.flatpak` bundles attached to releases are the exception. Flatpak never
 downloads extra-data while installing a bundle, so a working bundle has to
-carry the `.deb` inside it, and these do.
+carry the AppImage inside it, and these do.
 
-`apply_extra` streams the `.deb`'s data member through `bsdtar`, moves
-`/opt/Antigravity` to `/app/extra/antigravity`, checks that the binaries match
-the `.deb`'s architecture, and removes three things:
+An AppImage is a small ELF runtime with a squashfs image appended.
+`apply_extra` never executes it: it reads where the ELF ends from the header,
+has `unsquashfs` — built into the Flatpak from squashfs-tools — unpack the
+image from that offset into `/app/extra/antigravity`, checks that the binaries
+match the AppImage's architecture, and removes:
 
 - `chrome-sandbox`, because Zypak provides the sandbox and Chromium aborts on a
   non-setuid helper;
-- `resources/package-type`, so the bundled electron-updater stays inactive
-  instead of downloading every release and trying to install it with
-  `pkexec` — updates come through Flatpak;
-- `resources/apparmor-profile`, which only the `.deb`'s own `postinst` uses.
+- `AppRun`, the AppImage's own desktop entry and icon, and the `usr/lib`
+  libraries `AppRun` puts on the library path — the launcher execs the binary
+  directly, and the runtime provides the libraries;
+- `resources/package-type`, should one ever appear. Without it the bundled
+  electron-updater is the AppImage updater, which only acts when `$APPIMAGE`
+  is set; the launcher unsets it. Updates come through Flatpak.
 
 ## Upstream verification
 
-Google publishes the Linux packages without a signature or a signed
-repository. The download page offers `tar.gz` archives; the `.deb`s come from
-the app's own electron-updater feed — the URL in its `resources/app-update.yml`
-— which lists, per architecture, the current version's packages with their
-`sha512` and size:
+Google publishes the Linux builds without a signature that can be checked
+here. The download page offers `tar.gz` archives with no published hash; the
+AppImages come from the app's own electron-updater feed — the URL in its
+`resources/app-update.yml` — which lists, per architecture, the current
+version's AppImage with its `sha512` and size:
 
 - `…/manifest/latest-x64-linux.yml`
 - `…/manifest/latest-arm64-linux-arm64.yml`
@@ -79,7 +83,7 @@ anchor: the same one the app itself relies on to update. `update-feed-metadata.p
 
 1. reads both feeds and refuses if they disagree on the version, or if it
    differs from the version the manifest asks for;
-2. downloads each `.deb` and requires the feed's `sha512` and size exactly;
+2. downloads each AppImage and requires the feed's `sha512` and size exactly;
 3. writes the feed's URL (the release path carries a build id Renovate cannot
    know), the SHA-256 Flatpak needs and the size into the manifest.
 
@@ -88,6 +92,14 @@ job runs `update-feed-metadata.py --check` on every build, which compares the
 pins with the live feed without downloading anything, and the build's smoke
 test fails if the installed payload's `app-update.yml` ever names a different
 feed.
+
+Up to 2.41 the feed also listed a `.deb`, and that was the payload. Since
+2.42.0 it lists only the AppImage. The `.deb` is still published beside it, and
+now configures an apt repository
+(`us-central1-apt.pkg.dev/projects/antigravity-auto-updater-dev`,
+`antigravity-app-debian`), but that repository is empty and nothing else
+publishes the `.deb`'s hash. If Google starts filling it, a signed apt index
+would be a stronger anchor than the feed.
 
 ## Sandboxing
 
@@ -166,7 +178,7 @@ manifest asks for.
 
 `.github/workflows/flatpak-build.yaml` builds natively on `ubuntu-24.04` and
 `ubuntu-24.04-arm`, installs each result — which runs `apply_extra` against
-that architecture's `.deb` — and checks the payload and its library
+that architecture's AppImage — and checks the payload and its library
 dependencies inside the sandbox. A `publish` job merges both architectures into
 one signed OSTree repository for GitHub Pages, and release bundles are attached
 per architecture.

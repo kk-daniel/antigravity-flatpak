@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd /app/extra
 
-# Unpack inside /app/extra rather than /tmp: the payload is ~500 MB, and
+# Unpack inside /app/extra rather than /tmp: the payload is ~600 MB, and
 # keeping the work dir on the destination filesystem makes the final step a
 # rename instead of a second full-size copy.
 work_dir=/app/extra/.unpack
@@ -13,67 +13,101 @@ mkdir -p "$work_dir"
 
 # Only one of these is present: the manifest pins each to its architecture
 # with only-arches. The ELF e_machine each must carry is checked below.
-deb=""
-for candidate in antigravity-x64.deb antigravity-arm64.deb; do
+image=""
+for candidate in antigravity-x64.AppImage antigravity-arm64.AppImage; do
   if [ -f "$candidate" ]; then
-    deb="$candidate"
+    image="$candidate"
     break
   fi
 done
 
-case "$deb" in
-  antigravity-x64.deb) machine=62 ;;    # EM_X86_64
-  antigravity-arm64.deb) machine=183 ;; # EM_AARCH64
+case "$image" in
+  antigravity-x64.AppImage) machine=62 ;;    # EM_X86_64
+  antigravity-arm64.AppImage) machine=183 ;; # EM_AARCH64
   *)
-    echo "Antigravity .deb not found in /app/extra" >&2
+    echo "Antigravity AppImage not found in /app/extra" >&2
     exit 1
     ;;
 esac
 
-# bsdtar reads the .deb's ar container directly and streams the data member
-# into a second bsdtar, which detects its compression itself, so the unpacked
-# tarball never lands on disk.
-bsdtar -xOf "$deb" 'data.tar*' | bsdtar -xf - -C "$work_dir" ./opt/Antigravity
+# An unsigned little-endian integer of $3 bytes at offset $2 of file $1.
+uint_at() {
+  od -An -tu"$3" -j"$2" -N"$3" --endian=little "$1" | tr -d ' \n'
+}
 
-payload="$work_dir/opt/Antigravity"
+magic_at() {
+  od -An -tx1 -j"$2" -N4 "$1" | tr -d ' \n'
+}
 
 is_elf() {
-  [ "$(head -c 4 "$1" | od -An -tx1 | tr -d ' \n')" = "7f454c46" ]
+  [ "$(magic_at "$1" 0)" = "7f454c46" ]
 }
 
 # e_machine is the little-endian u16 at offset 18. A swapped pair of sources
 # would otherwise install one architecture's binaries into the other's
 # Flatpak, and nothing would fail until the app was launched.
 elf_machine() {
-  od -An -tu2 -j18 -N2 --endian=little "$1" | tr -d ' \n'
+  uint_at "$1" 18 2
 }
 
+# An AppImage is a small ELF runtime with a squashfs image appended. The
+# runtime is never executed here: the image is read in place by unsquashfs,
+# from the offset where the ELF ends. That is the end of its section header
+# table, the last thing in the file -- e_shoff (u64 at 40) plus e_shnum (u16 at
+# 60) entries of e_shentsize (u16 at 58) bytes, in a 64-bit header (EI_CLASS 2).
+if ! is_elf "$image" || [ "$(uint_at "$image" 4 1)" != 2 ]; then
+  echo "$image is not a 64-bit ELF AppImage" >&2
+  exit 1
+fi
+if [ "$(elf_machine "$image")" != "$machine" ]; then
+  echo "$image is not built for this architecture" >&2
+  exit 1
+fi
+offset=$(( $(uint_at "$image" 40 8) + $(uint_at "$image" 58 2) * $(uint_at "$image" 60 2) ))
+if [ "$(magic_at "$image" "$offset")" != "68737173" ]; then # "hsqs"
+  echo "No squashfs image where the ELF runtime of $image ends (offset $offset)" >&2
+  exit 1
+fi
+
+payload="$work_dir/payload"
+unsquashfs -quiet -no-progress -no-xattrs -offset "$offset" -dest "$payload" "$image"
+
 for file in \
-  "$payload/antigravity" \
+  "$payload/antigravity-app" \
   "$payload/resources/bin/language_server"
 do
   if [ ! -f "$file" ] || ! is_elf "$file"; then
-    echo "Required Linux ELF is missing from $deb: ${file#"$payload/"}" >&2
+    echo "Required Linux ELF is missing from $image: ${file#"$payload/"}" >&2
     exit 1
   fi
   if [ "$(elf_machine "$file")" != "$machine" ]; then
-    echo "${file#"$payload/"} in $deb is not built for this architecture" >&2
+    echo "${file#"$payload/"} in $image is not built for this architecture" >&2
     exit 1
   fi
 done
 
 if [ ! -f "$payload/resources/app.asar" ]; then
-  echo "app.asar not found in $deb" >&2
+  echo "app.asar not found in $image" >&2
   exit 1
 fi
 
-# Updates come through Flatpak. With package-type naming "deb", the bundled
-# electron-updater would download every new .deb and try to install it with
-# pkexec. Without it, electron-updater falls back to its AppImage updater,
-# which stays inactive when $APPIMAGE is unset.
+# What only an AppImage needs: its entry point, its own desktop entry and
+# icon, and the libraries AppRun puts on LD_LIBRARY_PATH for hosts that lack
+# them. The launcher execs the binary directly, and the runtime and the
+# Electron BaseApp provide the libraries.
+rm -rf \
+  "${payload:?}/AppRun" \
+  "${payload:?}/.DirIcon" \
+  "${payload:?}/antigravity-app.desktop" \
+  "${payload:?}/antigravity-app.png" \
+  "${payload:?}/usr"
+
+# Updates come through Flatpak. The AppImage carries no package-type, so the
+# bundled electron-updater uses its AppImage updater, which stays inactive
+# while $APPIMAGE is unset -- antigravity.sh unsets it. A package-type naming
+# "deb" or "rpm" would have it download every release and try to install it
+# with pkexec, so one that ever appears is removed.
 rm -f "$payload/resources/package-type"
-# Only meaningful to the .deb's own postinst on the host.
-rm -f "$payload/resources/apparmor-profile"
 
 # Zypak provides Chromium's sandbox inside Flatpak, and Chromium aborts if it
 # finds a chrome-sandbox helper next to the binary without the setuid bit.
@@ -83,6 +117,6 @@ chmod -R a+rX "$payload"
 
 rm -rf antigravity
 mv "$payload" antigravity
-rm -f antigravity-x64.deb antigravity-arm64.deb
+rm -f antigravity-x64.AppImage antigravity-arm64.AppImage
 
 echo "Antigravity extra data installed"

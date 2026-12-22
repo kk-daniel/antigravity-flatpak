@@ -6,11 +6,11 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 metainfo="com.google.Antigravity.metainfo.xml"
 manifest="com.google.Antigravity.yaml"
 
-versions="$(sed -n 's#.*/antigravity-hub/\([0-9][0-9.]*\)-[0-9]*/linux-x64/Antigravity\.deb.*#\1#p' "$manifest")"
+versions="$(sed -n 's#.*/antigravity-hub/\([0-9][0-9.]*\)-[0-9]*/linux-x64/Antigravity\.AppImage.*#\1#p' "$manifest")"
 version="$(printf '%s\n' "$versions" | head -n 1)"
 
 if [ -z "$version" ] || [ "$(printf '%s\n' "$versions" | grep -c .)" -ne 1 ]; then
-  echo "Error: expected exactly one x64 Antigravity .deb URL in $manifest" >&2
+  echo "Error: expected exactly one x64 Antigravity AppImage URL in $manifest" >&2
   exit 1
 fi
 

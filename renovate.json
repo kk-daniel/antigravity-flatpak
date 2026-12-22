@@ -20,16 +20,28 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Antigravity .deb release paths. Renovate only knows the version, not the build id after it; post-renovate rewrites both URLs from the update feed.",
+      "description": "Antigravity AppImage release paths. Renovate only knows the version, not the build id after it; post-renovate rewrites both URLs from the update feed.",
       "managerFilePatterns": [
         "/\\/com\\.google\\.Antigravity\\.yaml$/"
       ],
       "matchStrings": [
-        "url: https://storage\\.googleapis\\.com/antigravity-public/antigravity-hub/(?<currentValue>[\\d.]+)-\\d+/linux-(?:x64|arm)/Antigravity\\.deb"
+        "url: https://storage\\.googleapis\\.com/antigravity-public/antigravity-hub/(?<currentValue>[\\d.]+)-\\d+/linux-(?:x64|arm)/Antigravity\\.AppImage"
       ],
       "depNameTemplate": "antigravity",
       "datasourceTemplate": "custom.antigravity-feed",
       "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "squashfs-tools, built for the unsquashfs that apply_extra unpacks the AppImage with. The tag and the commit it names move together.",
+      "managerFilePatterns": [
+        "/\\/com\\.google\\.Antigravity\\.yaml$/"
+      ],
+      "matchStrings": [
+        "url: https://github\\.com/(?<depName>plougher/squashfs-tools)\\.git\\n\\s+tag: (?<currentValue>[\\d.]+)\\n\\s+commit: (?<currentDigest>[a-f0-9]{40})"
+      ],
+      "datasourceTemplate": "github-tags",
+      "versioningTemplate": "loose"
     },
     {
       "customType": "regex",

@@ -58,6 +58,19 @@ cleanup:
   - /share/gtk-doc
   - '*.la'
 modules:
+  # unsquashfs, for apply_extra: an AppImage is an ELF runtime with a squashfs
+  # image appended, and nothing in the runtime reads one. Only that binary is
+  # installed. The compression libraries it links are the runtime's own.
+  - name: squashfs-tools
+    buildsystem: simple
+    build-commands:
+      - make -C squashfs-tools -j${FLATPAK_BUILDER_N_JOBS} unsquashfs
+      - install -Dm755 squashfs-tools/unsquashfs /app/bin/unsquashfs
+    sources:
+      - type: git
+        url: https://github.com/plougher/squashfs-tools.git
+        tag: 4.7.5
+        commit: 708c59ae80853b0845017c33b42e56061cc546cd
   - name: antigravity
     buildsystem: simple
     build-commands:
@@ -75,24 +88,24 @@ modules:
       - ln -s /app/lib/sdk/node24/bin/npx /app/bin/npx
       - ln -s /app/lib/sdk/node24/bin/corepack /app/bin/corepack
     sources:
-      # Google's official Linux build of the Antigravity app, the .deb its own
-      # electron-updater feed publishes. The URLs carry version and build id;
-      # update-feed-metadata.py checks each download against the feed's
+      # Google's official Linux build of the Antigravity app, the AppImage its
+      # own electron-updater feed publishes. The URLs carry version and build
+      # id; update-feed-metadata.py checks each download against the feed's
       # sha512 and size, and writes url, sha256 and size here.
       # https://antigravity-hub-auto-updater-974169037036.us-central1.run.app/manifest/latest-x64-linux.yml
       - type: extra-data
-        filename: antigravity-x64.deb
+        filename: antigravity-x64.AppImage
         only-arches: [x86_64]
-        url: https://storage.googleapis.com/antigravity-public/antigravity-hub/2.41.3-4519145484713984/linux-x64/Antigravity.deb
-        sha256: c888bfe3f0a73d6ed1c48607bd6bd78ba97fe46787bf3d01e041503b15ccb239
-        size: 197344188
+        url: https://storage.googleapis.com/antigravity-public/antigravity-hub/2.42.0-6194469217894400/linux-x64/Antigravity.AppImage
+        sha256: a08dc72d14e9e63867cbb8255721dd79460d134e5d5f6dc876a770e2a4ae0aaf
+        size: 244057424
       # https://antigravity-hub-auto-updater-974169037036.us-central1.run.app/manifest/latest-arm64-linux-arm64.yml
       - type: extra-data
-        filename: antigravity-arm64.deb
+        filename: antigravity-arm64.AppImage
         only-arches: [aarch64]
-        url: https://storage.googleapis.com/antigravity-public/antigravity-hub/2.41.3-4519145484713984/linux-arm/Antigravity.deb
-        sha256: 3fc6830efaff248d5a1085eddefb171681863655f4592e9cb53c071c6477909c
-        size: 182149024
+        url: https://storage.googleapis.com/antigravity-public/antigravity-hub/2.42.0-6194469217894400/linux-arm/Antigravity.AppImage
+        sha256: 4ab425df8e54a340af52b64e77923bdb247b966ace206207e25b1635a9d67564
+        size: 236106881
       - type: file
         path: apply_extra
       - type: file

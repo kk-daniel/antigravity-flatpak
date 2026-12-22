@@ -125,7 +125,7 @@ jobs:
         id: extract-version
         run: |
           set -eo pipefail
-          pattern='s#.*/antigravity-hub/\([0-9][0-9.]*\)-[0-9]*/linux-x64/Antigravity\.deb.*#\1#p'
+          pattern='s#.*/antigravity-hub/\([0-9][0-9.]*\)-[0-9]*/linux-x64/Antigravity\.AppImage.*#\1#p'
           VERSION="$(sed -n "$pattern" "${APP_ID}/${APP_ID}.yaml")"
           if [ -z "$VERSION" ]; then
             echo "Error: Antigravity version is missing from the manifest" >&2
@@ -148,8 +148,8 @@ jobs:
           fi
 
   # One native build per architecture. Installing the result runs apply_extra
-  # against that architecture's .deb, so both payloads are unpacked and checked
-  # for real rather than only the one the runner happens to be.
+  # against that architecture's AppImage, so both payloads are unpacked and
+  # checked for real rather than only the one the runner happens to be.
   build:
     name: build (${{ matrix.arch }})
     strategy:
@@ -219,9 +219,10 @@ jobs:
           gpg-sign: ${{ vars.GPG_KEY_ID }}
       # Bundled from the installation, not from the build repo. Flatpak never
       # downloads extra-data while installing a bundle -- it fails with "Extra
-      # data missing in detached metadata" -- so the .deb has to travel inside
-      # it, and only the installed commit carries it there. The Pages remote
-      # has no such limit: installs from it fetch the .deb from Google.
+      # data missing in detached metadata" -- so the AppImage has to travel
+      # inside it, and only the installed commit carries it there. The Pages
+      # remote has no such limit: installs from it fetch the AppImage from
+      # Google.
       - name: Create bundle
         env:
           ARCH: ${{ matrix.arch }}
@@ -236,7 +237,7 @@ jobs:
           BRANCH: ${{ steps.clean-branch-name.outputs.branch }}
         run: |
           # apply_extra already ran during the install above and fails hard if
-          # the .deb cannot be unpacked or carries the other architecture's
+          # the AppImage cannot be unpacked or carries the other architecture's
           # binaries. This asserts the tree landed where antigravity.sh execs it
           # and that the runtime satisfies every library the payload links, so
           # an upstream layout or dependency change fails the build instead of
@@ -251,7 +252,7 @@ jobs:
             aarch64) machine=183 ;;
           esac
 
-          for path in antigravity resources/bin/language_server; do
+          for path in antigravity-app resources/bin/language_server; do
             if [ ! -f "$root/$path" ]; then
               echo "ERROR: missing from payload: $path" >&2
               fail=1
@@ -267,8 +268,9 @@ jobs:
           # next to the binary makes Chromium abort at startup.
           [ ! -e "$root/chrome-sandbox" ] \
             || { echo "ERROR: chrome-sandbox was not removed" >&2; fail=1; }
-          # Without package-type the bundled updater stays inactive; with it,
-          # it would download every release and try to install it via pkexec.
+          # Without package-type the bundled updater is the AppImage one, which
+          # stays inactive while $APPIMAGE is unset; with it, it would download
+          # every release and try to install it via pkexec.
           [ ! -e "$root/resources/package-type" ] \
             || { echo "ERROR: resources/package-type was not removed" >&2; fail=1; }
           # update-feed-metadata.py pins against the feed this file names. If a
@@ -282,7 +284,7 @@ jobs:
           # The script is single-quoted on purpose: it expands in the sandbox.
           # shellcheck disable=SC2016
           missing="$(flatpak run --command=bash "${APP_ID}//${BRANCH}" -c '
-            for f in /app/extra/antigravity/antigravity /app/extra/antigravity/resources/bin/*; do
+            for f in /app/extra/antigravity/antigravity-app /app/extra/antigravity/resources/bin/*; do
               ldd "$f" | grep "not found" | sed "s|^|$f: |"
             done
             command -v git >/dev/null || echo "git is not on PATH"
